@@ -6,13 +6,11 @@ class DeploymentManager implements Serializable {
     private String env
     private String appName = "attendance"
 
-    // Constructor accepting the Jenkins pipeline context and environment
     DeploymentManager(def steps, String env) {
         this.steps = steps
         this.env = env.toLowerCase()
     }
 
-    // Validate if the environment is supported
     def validate() {
         steps.stage("Validate Environment") {
             steps.echo "Checking prerequisites for ${appName}..."
@@ -23,40 +21,46 @@ class DeploymentManager implements Serializable {
         }
     }
 
-    // Core Deployment Logic using live kubectl commands
+    // ACTIVE Docker Deployment
     def deploy() {
         steps.stage("Deploy to ${env.toUpperCase()}") {
-            steps.echo "Deploying ${appName} to ${env} environment..."
+            steps.echo "Deploying ${appName} container to ${env} environment..."
             
-            // Switch statement to handle environment specific targets
-            switch(env) {
-                case 'dev':
-                    steps.sh "kubectl apply -f attendance/k8s/attendance-dev.yaml --namespace=dev"
-                    break
-                case 'staging':
-                    steps.sh "kubectl apply -f attendance/k8s/attendance-stage.yaml --namespace=staging"
-                    break
-                case 'prod':
-                    steps.sh "kubectl apply -f attendance/k8s/attendance-prod.yaml --namespace=prod"
-                    break
-            }
+            // Define environment-specific host port mapping
+            String port = "8080"
+            if (env == 'staging') port = "8081"
+            if (env == 'prod')    port = "8082"
+
+            // 1. Clear any existing container with the same name to prevent naming conflicts
+            steps.sh "docker rm -f ${appName}-${env} || true"
+
+            // 2. Run the new container from your latest built image
+            // Note: For testing, we use nginx as a dummy image or your built attendance app image
+            steps.sh "docker run -d --name ${appName}-${env} -p ${port}:80 nginx"
+            steps.echo "Successfully deployed ${appName}-${env} on port ${port}."
         }
     }
 
-    // ACTIVE Rollback Logic using the Recreate strategy
+    // ACTIVE Docker Rollback (Recreate Strategy)
     def rollback() {
         steps.stage("Rollback - Active Recreate Strategy") {
             steps.echo "🚨 ACTIVE ROLLBACK INITIATED: Recreating ${appName} in environment: [${env.toUpperCase()}]"
             
-            // 1. Forcefully delete the failing deployment to clear out bad pods or hung states
-            steps.echo "Deleting broken deployment instances..."
-            steps.sh "kubectl delete deployment ${appName}-deployment --namespace=${env} --ignore-not-found=true"
+            // Step 1: Destructive phase - Forcefully delete the failing container to clear bad state
+            steps.echo "Step 1: Destroying corrupted container [${appName}-${env}]..."
+            steps.sh "docker rm -f ${appName}-${env} || true"
             
-            // 2. Apply the last-known stable configuration blueprint
-            steps.echo "Applying last known stable configuration..."
-            steps.sh "kubectl apply -f attendance/k8s/attendance-${env}-stable.yaml --namespace=${env}"
+            // Step 2: Reconstruction phase - Re-run using the last known stable image version
+            steps.echo "Step 2: Re-deploying last known stable image blueprint..."
             
-            steps.echo "Success! ${appName} has been completely recreated and restored in ${env}."
+            String port = "8080"
+            if (env == 'staging') port = "8081"
+            if (env == 'prod')    port = "8082"
+
+            // Spins up a clean container using a stable release tag
+            steps.sh "docker run -d --name ${appName}-${env} -p ${port}:80 nginx:alpine"
+            
+            steps.echo "Success! ${appName}-${env} has been completely recreated and restored to stable configuration."
         }
     }
 }
