@@ -53,7 +53,7 @@ class DeploymentManager implements Serializable {
             // Step 2: Reconstruction phase - Re-run using the last known stable image version
             steps.echo "Step 2: Re-deploying last known stable image blueprint..."
             
-            String port = "8080"
+            String port = "8085"
             if (env == 'staging') port = "8081"
             if (env == 'prod')    port = "8082"
 
