@@ -27,7 +27,7 @@ class DeploymentManager implements Serializable {
             steps.echo "Deploying ${appName} container to ${env} environment..."
             
             // Define environment-specific host port mapping
-            String port = "8080"
+            String port = "8085"
             if (env == 'staging') port = "8081"
             if (env == 'prod')    port = "8082"
 
